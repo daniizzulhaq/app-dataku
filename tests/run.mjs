@@ -94,6 +94,10 @@ try {
     phpCall('-r', 'require "config/database.php"; db()->exec("ALTER TABLE kendaraan MODIFY COLUMN nik VARCHAR(16) NOT NULL");');
     phpCall('database/migrate.php'); phpCall('database/migrate.php');
     assert.equal(phpCall('-r', 'require "config/database.php"; echo db()->query("SHOW COLUMNS FROM kendaraan LIKE \'nik\'")->fetch()["Null"];'), 'YES');
+    assert.equal(phpCall('-r', 'require "config/database.php"; echo db()->query("SHOW COLUMNS FROM kendaraan LIKE \'nik\'")->fetch()["Type"];'), 'varchar(50)');
+    phpCall('-r', 'require "config/database.php"; db()->exec("ALTER TABLE kendaraan MODIFY COLUMN nik VARCHAR(16) NULL");');
+    phpCall('database/migrate.php');
+    assert.equal(phpCall('-r', 'require "config/database.php"; echo db()->query("SHOW COLUMNS FROM kendaraan LIKE \'nik\'")->fetch()["Type"];'), 'varchar(50)');
     const token = phpCall('setup.php').match(/\n([a-f0-9]{64})\r?\n/)[1];
     server = spawn(php, ['-S', '127.0.0.1:8026', 'router.php'], { cwd: root, env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
     let serverLog = ''; server.stderr.on('data', b => { serverLog += b; });
@@ -116,7 +120,12 @@ try {
     assert.match(add.body, /id="teks_atas_qr"[^>]*value="TELITI ULANG"/);
     assert.equal((await request('simpan.php', { ...fixture, csrf: authCsrf, teks_atas_qr: 'x'.repeat(61) })).status, 422);
     assert.equal((await request('simpan.php', { ...fixture, csrf: 'bad' })).status, 419);
-    assert.equal((await request('simpan.php', { ...fixture, csrf: authCsrf, nik: '123' })).status, 422);
+    for (const nik of ['123ABC', '1'.repeat(51)]) {
+        assert.equal((await request('simpan.php', { ...fixture, csrf: authCsrf, nik })).status, 422);
+    }
+    const nikInput = add.body.match(/<input[^>]*id="nik"[^>]*>/)[0];
+    assert.match(nikInput, /maxlength="50"/);
+    assert.match(nikInput, /pattern="\[0-9\]\+"/);
     assert.equal((await request('simpan.php', { ...fixture, csrf: authCsrf, jabatan_pemeriksa: 'x'.repeat(101) })).status, 422);
     assert.equal((await request('simpan.php', { ...fixture, csrf: authCsrf, berlaku_sampai: '2020-01-01' })).status, 422);
     report('Backend validation and CSRF rejection');
@@ -148,12 +157,23 @@ try {
     assert.equal((await request('update.php', { ...optionalFixture, id: optionalVehicle.id, version: optionalVehicle.updated_at, nik: fixture.nik })).status, 303);
     let optionalSaved = snapshot().vehicles.find(vehicle => vehicle.id === optionalVehicle.id);
     assert.equal(optionalSaved.nik, fixture.nik);
+    for (const nik of ['0012345678901234567890', '0' + '1'.repeat(49), '123']) {
+        assert.equal((await request('update.php', { ...optionalFixture, id: optionalVehicle.id, version: optionalSaved.updated_at, nik })).status, 303);
+        optionalSaved = snapshot().vehicles.find(vehicle => vehicle.id === optionalVehicle.id);
+        assert.equal(optionalSaved.nik, nik);
+        response = await request('edit.php?id=' + optionalVehicle.id);
+        assert.ok(response.body.match(/<input[^>]*id="nik"[^>]*>/)[0].includes(`value="${nik}"`));
+        response = await request('print.php?id=' + optionalVehicle.id);
+        assert.ok(response.body.includes(`<dd>${nik}</dd>`));
+    }
     assert.equal((await request('update.php', { ...optionalFixture, id: optionalVehicle.id, version: optionalSaved.updated_at, nik: '   ' })).status, 303);
     optionalSaved = snapshot().vehicles.find(vehicle => vehicle.id === optionalVehicle.id);
     assert.equal(optionalSaved.nik, null);
-    assert.equal((await request('update.php', { ...optionalFixture, id: optionalVehicle.id, version: optionalSaved.updated_at, nik: '123' })).status, 422);
+    for (const nik of ['123ABC', '1'.repeat(51)]) {
+        assert.equal((await request('update.php', { ...optionalFixture, id: optionalVehicle.id, version: optionalSaved.updated_at, nik })).status, 422);
+    }
     assert.equal((await request('hapus.php', { id: optionalVehicle.id, csrf: authCsrf })).status, 303);
-    report('Optional NIK: create without NIK, edit, fill, clear, print blank and reject invalid nonempty values');
+    report('Optional NIK: blank, 3/20/50 digits, leading zeros, edit/print and invalid values');
     assert.equal((await request('simpan.php', { ...fixture, csrf: authCsrf })).status, 422); report('Duplicate plate rejected');
     response = await request('detail.php?id=' + id); assert.ok(response.body.includes('&lt;SCRIPT&gt;ALERT(1)&lt;/SCRIPT&gt;')); assert.ok(!response.body.includes('<SCRIPT>ALERT(1)</SCRIPT>')); report('Uppercase personal data escaped against XSS');
     response = await request('index.php?nomor_polisi=B+1234&nama_pemilik=Fiktif'); assert.ok(response.body.includes('B 1234 UJI'));

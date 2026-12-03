@@ -27,10 +27,11 @@ try {
             fwrite(STDOUT, "Kolom $column berhasil ditambahkan. Data lama dipertahankan.\n");
         }
     }
-    $nikNullable = $connection->query("SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'kendaraan' AND COLUMN_NAME = 'nik'")->fetchColumn();
-    if ($nikNullable === 'NO') {
-        $connection->exec('ALTER TABLE kendaraan MODIFY COLUMN nik VARCHAR(16) NULL');
-        fwrite(STDOUT, "NIK sekarang opsional. Data lama dipertahankan.\n");
+    $nikColumn = $connection->query("SELECT IS_NULLABLE, CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'kendaraan' AND COLUMN_NAME = 'nik'")->fetch();
+    if ($nikColumn && ($nikColumn['IS_NULLABLE'] === 'NO' || (int) $nikColumn['CHARACTER_MAXIMUM_LENGTH'] < 50)) {
+        $nikLength = max(50, (int) $nikColumn['CHARACTER_MAXIMUM_LENGTH']);
+        $connection->exec('ALTER TABLE kendaraan MODIFY COLUMN nik VARCHAR(' . $nikLength . ') NULL');
+        fwrite(STDOUT, "NIK sekarang opsional dan mendukung minimal 50 digit. Data lama dipertahankan.\n");
     }
     fwrite(STDOUT, "Database sudah menggunakan skema terbaru.\n");
 } finally {

@@ -64,7 +64,7 @@ function vehicle_fields(): array
         'pemilik' => ['title' => 'Data pemilik', 'description' => 'Identitas kendaraan dan pemilik yang terdaftar.', 'icon' => 'person', 'fields' => [
             'nomor_polisi' => ['Nomor Polisi / NRKB', 'text', 20, true, 'B 1234 XYZ'],
             'nama_pemilik' => ['Nama Pemilik', 'text', 100, true, 'Nama lengkap pemilik'],
-            'nik' => ['NIK', 'text', 16, false, '16 digit NIK (opsional)'],
+            'nik' => ['NIK', 'text', 50, false, 'NIK (opsional, maksimal 50 digit)'],
             'alamat' => ['Alamat Lengkap', 'textarea', 300, true, 'Jalan, kelurahan, kecamatan, kota, dan provinsi'],
         ]],
         'kendaraan' => ['title' => 'Data kendaraan', 'description' => 'Spesifikasi dan identitas fisik kendaraan.', 'icon' => 'car-front', 'fields' => [
@@ -159,8 +159,8 @@ function validate_vehicle(array $input): array
                     $errors[$name] = "$label mengandung karakter tidak valid.";
                 } elseif (text_length($value) > $max) {
                     $errors[$name] = "$label maksimal $max karakter.";
-                } elseif ($name === 'nik' && !preg_match('/^\d{16}$/D', $value)) {
-                    $errors[$name] = 'NIK harus tepat 16 digit angka.';
+                } elseif ($name === 'nik' && !ctype_digit($value)) {
+                    $errors[$name] = 'NIK hanya boleh berisi angka.';
                 } elseif ($type === 'year' && (!preg_match('/^\d{4}$/D', $value) || (int) $value < 1900 || (int) $value > (int) date('Y') + 1)) {
                     $errors[$name] = 'Tahun harus antara 1900 dan ' . ((int) date('Y') + 1) . '.';
                 } elseif ($type === 'number' && (!ctype_digit($value) || (int) $value > 100000)) {
